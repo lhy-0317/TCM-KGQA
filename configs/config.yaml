@@ -1,6 +1,6 @@
 project:
   name: "TCM-GraphRAG"
-  version: "0.1.0"
+  version: "0.2.0"
   domain: "Traditional Chinese Medicine (中医中药)"
 
 paths:
@@ -11,6 +11,9 @@ paths:
   results_dir: "results"
   chunks_file: "data/processed/tcm_chunks.jsonl"
   vector_index_dir: "data/index/vector_store"
+  kg_file: "data/index/tcm_kg.json"
+  bm25_file: "data/index/bm25_index.json"
+  legacy_ner_dir: ""
 
 data:
   max_shennong_samples: 10000
@@ -34,11 +37,31 @@ llm:
 embedding:
   backend: "qwen" # qwen | openai | sentence_transformer | tfidf
   model_name: "Qwen/Qwen3-Embedding-0.6B"
-  device: "auto" # auto | cpu | cuda (auto prefers cpu when local 4-bit LLM shares <=8GB VRAM)
+  device: "auto"
   batch_size: 16
   max_length: 512
   mrl_dim: 512
   instruction: "Instruct: Given a Traditional Chinese Medicine query, retrieve relevant herbs, formulas, syndromes, and clinical passages.\nQuery:"
 
+reranker:
+  backend: "qwen" # qwen | embedding | none
+  model_name: "Qwen/Qwen3-Reranker-0.6B"
+  device: "auto"
+  max_length: 512
+  top_n: 5
+
+kg:
+  backend: "networkx" # networkx | neo4j
+  neo4j_uri: "bolt://localhost:7687"
+  neo4j_user: "neo4j"
+  neo4j_password: ""
+  max_hops: 2
+  max_triplets: 12
+  entity_link_threshold: 0.45
+
 retrieval:
   top_k: 5
+  dense_top_k: 12
+  bm25_top_k: 12
+  rerank_candidates: 15
+  rrf_k: 60

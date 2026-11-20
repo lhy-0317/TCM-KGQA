@@ -1,4 +1,4 @@
-"""Benchmark evaluation script for TCM-GraphRAG (v0.1: no_rag and baseline modes)."""
+"""Benchmark evaluation script supporting v0.1 Baseline and v0.2 Hybrid GraphRAG modes."""
 
 from __future__ import annotations
 
@@ -21,9 +21,17 @@ from src.eval.metrics import (
     compute_rouge_l,
     detect_refusal,
 )
+from src.kg.build_kg import build_tcm_kg
+from src.kg.entity_linker import TCMEntityLinker
+from src.kg.graph_store import NetworkXGraphStore, create_graph_store
+from src.kg.multihop_reasoner import MultiHopReasoner
 from src.models.embedding import create_embedder
 from src.models.llm import create_llm
 from src.pipeline.baseline_rag import BaselineRAGPipeline
+from src.pipeline.graphrag_pipeline import HybridGraphRAGPipeline
+from src.retrieval.bm25_retriever import TCMBM25Retriever
+from src.retrieval.hybrid_retriever import HybridGraphRetriever
+from src.retrieval.reranker import EmbeddingReranker, create_reranker
 from src.retrieval.vector_store import VectorStore
 
 
@@ -37,30 +45,10 @@ def load_benchmark(path: Path) -> list[dict[str, Any]]:
     return items
 
 
-def run_evaluation(
-    mode: str = "baseline",
-    backend: str | None = None,
-    embedder_backend: str | None = None,
-    config_path: str | None = None,
-    limit: int | None = None,
-    output_file: Path | None = None,
-) -> dict[str, Any]:
-    """Run quantitative evaluation on `tcm_eval_benchmark.jsonl`."""
-    settings = load_settings(config_path)
-    if backend:
-        settings.llm.backend = backend
-    if embedder_backend:
-        settings.embedding.backend = embedder_backend
-
-    embedder = create_embedder(
-        settings.embedding,
-        api_key=settings.llm.api_key,
-        api_base_url=settings.llm.api_base_url,
-    )
-    llm = create_llm(settings.llm)
-
+def _ensure_indices(settings, embedder) -> tuple[VectorStore, TCMBM25Retriever, Any]:
     if settings.paths.vector_index_dir.joinpath("meta.json").exists():
         store = VectorStore.load(settings.paths.vector_index_dir)
+        chunks = store.documents
     else:
         if not settings.paths.chunks_file.exists():
             build_corpus_chunks(
@@ -74,27 +62,110 @@ def run_evaluation(
         store = VectorStore.from_documents(chunks, embedder)
         store.save(settings.paths.vector_index_dir)
 
-    pipeline = BaselineRAGPipeline(
-        vector_store=store,
-        embedder=embedder,
-        llm=llm,
-        top_k=settings.retrieval.top_k,
+    if settings.paths.bm25_file.exists():
+        bm25 = TCMBM25Retriever.load(settings.paths.bm25_file)
+    else:
+        bm25 = TCMBM25Retriever().fit(chunks)
+        bm25.save(settings.paths.bm25_file)
+
+    kg_store = create_graph_store(settings.kg, settings.paths.kg_file)
+    if kg_store.stats().get("num_nodes", 0) == 0:
+        build_tcm_kg(kg_store)
+        if isinstance(kg_store, NetworkXGraphStore):
+            kg_store.save(settings.paths.kg_file)
+
+    return store, bm25, kg_store
+
+
+def run_evaluation(
+    mode: str = "hybrid_rerank",
+    backend: str | None = None,
+    embedder_backend: str | None = None,
+    reranker_backend: str | None = None,
+    config_path: str | None = None,
+    limit: int | None = None,
+    output_file: Path | None = None,
+) -> dict[str, Any]:
+    """Run quantitative evaluation on `tcm_eval_benchmark.jsonl` across modes."""
+    settings = load_settings(config_path)
+    if backend:
+        settings.llm.backend = backend
+    if embedder_backend:
+        settings.embedding.backend = embedder_backend
+    if reranker_backend:
+        settings.reranker.backend = reranker_backend
+
+    embedder = create_embedder(
+        settings.embedding,
+        api_key=settings.llm.api_key,
+        api_base_url=settings.llm.api_base_url,
     )
+    llm = create_llm(settings.llm)
+    store, bm25, kg_store = _ensure_indices(settings, embedder)
+
+    if mode in ("no_rag", "baseline"):
+        pipeline: Any = BaselineRAGPipeline(
+            vector_store=store,
+            embedder=embedder,
+            llm=llm,
+            top_k=settings.retrieval.top_k,
+        )
+    else:
+        linker = TCMEntityLinker(
+            graph_store=kg_store,
+            embedder=embedder,
+            semantic_threshold=settings.kg.entity_link_threshold,
+            legacy_ner_dir=settings.paths.legacy_ner_dir or None,
+        )
+        reasoner = MultiHopReasoner(kg_store)
+        if settings.reranker.backend == "qwen" and settings.llm.backend == "mock":
+            reranker = EmbeddingReranker(embedder)
+        else:
+            reranker = create_reranker(settings.reranker, embedder=embedder)
+
+        retriever = HybridGraphRetriever(
+            vector_store=store,
+            embedder=embedder,
+            bm25_retriever=bm25,
+            entity_linker=linker,
+            reasoner=reasoner,
+            reranker=reranker,
+            dense_top_k=settings.retrieval.dense_top_k,
+            bm25_top_k=settings.retrieval.bm25_top_k,
+            rerank_candidates=settings.retrieval.rerank_candidates,
+            rrf_k=settings.retrieval.rrf_k,
+            max_hops=settings.kg.max_hops,
+            max_kg_triplets=settings.kg.max_triplets,
+        )
+        pipeline = HybridGraphRAGPipeline(retriever=retriever, llm=llm, top_k=settings.retrieval.top_k)
 
     benchmark = load_benchmark(settings.paths.eval_benchmark)
     if limit:
         benchmark = benchmark[:limit]
 
-    use_rag = mode != "no_rag"
     records: list[dict[str, Any]] = []
     for item in benchmark:
-        res = pipeline.answer(item["question"], use_rag=use_rag)
+        if mode in ("no_rag", "baseline"):
+            res = pipeline.answer(item["question"], use_rag=(mode != "no_rag"))
+            kg_texts: list[str] = []
+        else:
+            res = pipeline.answer(item["question"], mode=mode)
+            kg_texts = res.get("kg_texts", [])
+
         pred = res["answer"]
         refused = res["refused"] or detect_refusal(pred)
         retrieved_ids = res["retrieved_doc_ids"]
         expected_ids = item.get("expected_doc_ids") or []
+        expected_kg = item.get("expected_kg_entities") or []
 
-        c_prec, c_rec, c_f1 = compute_citation_f1(pred, retrieved_ids, expected_ids)
+        c_prec, c_rec, c_f1 = compute_citation_f1(
+            pred,
+            retrieved_ids,
+            expected_ids,
+            num_kg_refs=len(kg_texts),
+            expected_kg_entities=expected_kg,
+            kg_texts=kg_texts,
+        )
         records.append(
             {
                 "id": item["id"],
@@ -108,7 +179,7 @@ def run_evaluation(
                 "citation_recall": c_rec,
                 "citation_f1": c_f1,
                 "hallucination_rate": compute_hallucination_rate(
-                    pred, item, retrieved_ids, 0, refused
+                    pred, item, retrieved_ids, len(kg_texts), refused
                 ),
                 "retrieval_recall": compute_retrieval_recall_at_k(retrieved_ids, expected_ids),
                 "latency_ms": float(res["latency_ms"]),
@@ -135,10 +206,15 @@ def run_evaluation(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Evaluate TCM-GraphRAG baseline.")
-    parser.add_argument("--mode", choices=["no_rag", "baseline"], default="baseline")
+    parser = argparse.ArgumentParser(description="Evaluate TCM-GraphRAG across retrieval modes.")
+    parser.add_argument(
+        "--mode",
+        choices=["no_rag", "baseline", "kg_only", "hybrid", "hybrid_rerank"],
+        default="hybrid_rerank",
+    )
     parser.add_argument("--backend", choices=["mock", "local", "openai"], default=None)
     parser.add_argument("--embedder", choices=["tfidf", "qwen", "openai", "sentence_transformer"], default=None)
+    parser.add_argument("--reranker", choices=["qwen", "embedding", "none"], default=None)
     parser.add_argument("--config", type=str, default=None)
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--output", type=str, default=None)
@@ -149,6 +225,7 @@ def main() -> None:
         mode=args.mode,
         backend=args.backend,
         embedder_backend=args.embedder,
+        reranker_backend=args.reranker,
         config_path=args.config,
         limit=args.limit,
         output_file=out,

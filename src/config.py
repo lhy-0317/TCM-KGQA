@@ -15,7 +15,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 class ProjectConfig(BaseModel):
     name: str = "TCM-GraphRAG"
-    version: str = "0.1.0"
+    version: str = "0.2.0"
     domain: str = "Traditional Chinese Medicine (中医中药)"
 
 
@@ -27,12 +27,18 @@ class PathsConfig(BaseModel):
     results_dir: Path = Path("results")
     chunks_file: Path = Path("data/processed/tcm_chunks.jsonl")
     vector_index_dir: Path = Path("data/index/vector_store")
+    kg_file: Path = Path("data/index/tcm_kg.json")
+    bm25_file: Path = Path("data/index/bm25_index.json")
+    legacy_ner_dir: str = ""
 
     def resolve_all(self, root: Path = PROJECT_ROOT) -> "PathsConfig":
-        resolved = {}
+        resolved: dict[str, Any] = {}
         for field_name in self.model_fields:
-            val: Path = getattr(self, field_name)
-            resolved[field_name] = val if val.is_absolute() else (root / val)
+            val = getattr(self, field_name)
+            if isinstance(val, Path):
+                resolved[field_name] = val if val.is_absolute() else (root / val)
+            else:
+                resolved[field_name] = val
         return PathsConfig(**resolved)
 
 
@@ -73,8 +79,31 @@ class EmbeddingConfig(BaseModel):
     )
 
 
+class RerankerConfig(BaseModel):
+    model_config = ConfigDict(protected_namespaces=())
+    backend: str = "qwen"  # qwen | embedding | none
+    model_name: str = "Qwen/Qwen3-Reranker-0.6B"
+    device: str = "auto"
+    max_length: int = 512
+    top_n: int = 5
+
+
+class KGConfig(BaseModel):
+    backend: str = "networkx"  # networkx | neo4j
+    neo4j_uri: str = "bolt://localhost:7687"
+    neo4j_user: str = "neo4j"
+    neo4j_password: str = ""
+    max_hops: int = 2
+    max_triplets: int = 12
+    entity_link_threshold: float = 0.45
+
+
 class RetrievalConfig(BaseModel):
     top_k: int = 5
+    dense_top_k: int = 12
+    bm25_top_k: int = 12
+    rerank_candidates: int = 15
+    rrf_k: int = 60
 
 
 class Settings(BaseModel):
@@ -83,12 +112,16 @@ class Settings(BaseModel):
     data: DataConfig = Field(default_factory=DataConfig)
     llm: LLMConfig = Field(default_factory=LLMConfig)
     embedding: EmbeddingConfig = Field(default_factory=EmbeddingConfig)
+    reranker: RerankerConfig = Field(default_factory=RerankerConfig)
+    kg: KGConfig = Field(default_factory=KGConfig)
     retrieval: RetrievalConfig = Field(default_factory=RetrievalConfig)
 
 
 def _apply_env_overrides(raw: dict[str, Any]) -> dict[str, Any]:
     llm = raw.setdefault("llm", {})
     emb = raw.setdefault("embedding", {})
+    rerank = raw.setdefault("reranker", {})
+    kg = raw.setdefault("kg", {})
 
     env_map = {
         "LLM_BACKEND": (llm, "backend"),
@@ -98,6 +131,11 @@ def _apply_env_overrides(raw: dict[str, Any]) -> dict[str, Any]:
         "OPENAI_MODEL": (llm, "api_model_name"),
         "EMBEDDING_BACKEND": (emb, "backend"),
         "EMBEDDING_MODEL_NAME": (emb, "model_name"),
+        "RERANKER_BACKEND": (rerank, "backend"),
+        "KG_BACKEND": (kg, "backend"),
+        "NEO4J_URI": (kg, "neo4j_uri"),
+        "NEO4J_USER": (kg, "neo4j_user"),
+        "NEO4J_PASSWORD": (kg, "neo4j_password"),
     }
     for env_key, (section, key) in env_map.items():
         val = os.getenv(env_key)

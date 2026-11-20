@@ -1,25 +1,22 @@
-# TCM-KGQA / TCM-GraphRAG（v0.1.0 Baseline）
+# TCM-KGQA / TCM-GraphRAG（v0.2.0 Hybrid GraphRAG）
 
-基于 `Qwen3.5` 与中医中药结构化知识库构建的垂直领域智能问答系统（由早期单跳知识图谱问答原型全面重构升级）。
+基于 `Qwen3.5` 与多跳中医知识图谱构建的垂直领域智能问答系统。
 
-## 当前版本特性（v0.1.0）
-- **模块化工程重构**：采用 `configs/config.yaml` + `.env` + Pydantic `Settings` 管理参数，全面支持本地 4-bit 推理、DashScope/OpenAI 兼容 API 与离线测试后端。
-- **中医领域知识与语料管线**：内置 85 味核心中药（含炮制品别名）、42 首经典方剂、完整十八反/十九畏/妊娠禁忌种子库，支持流式下载 `ShenNong_TCM_Dataset` 并进行去重清洗与中文语义分块。
-- **Baseline Vector RAG 与五维评测基准**：基于 `Qwen/Qwen3-Embedding-0.6B`（含离线 TF-IDF 回退）与 FAISS/NumPy 向量库实现检索增强生成，并提供 52 题五维评测基准。
+## 版本特性（v0.2.0）
+- **双后端知识图谱**：支持零配置 `NetworkX` JSON 图谱与官方 `neo4j` 驱动（参数化 Cypher 查询）。
+- **三层中药实体链接消歧**：支持炮制品/别名归一化（如 `炙甘草/国老 → 甘草`、`黑顺片 → 附子`、`法半夏 → 半夏`）、可选本地 `BERT_NER` 与语义向量链接。
+- **跨方剂多跳配伍禁忌检测**：自动展开方剂组成并交叉检测 **十八反、十九畏与妊娠禁忌**（输出 2 跳多路径告警）。
+- **混合检索与精排**：融合 `Qwen3-Embedding` 向量检索、中医专词 `BM25` 与知识图谱召回（RRF），并接入 `Qwen/Qwen3-Reranker-0.6B` 精排。
 
 ## 快速开始
 ```bash
-# 1. 安装依赖并配置环境
-pip install -r requirements.txt
-cp .env.example .env
-
-# 2. 下载公开中医数据（ShenNong_TCM_Dataset + CMB 中医子集）
-python src/data/download_datasets.py --max-samples 5000
-
-# 3. 数据清洗、语义分块并构建向量索引
+# 1. 构建数据块与向量索引
 python scripts/build_v01_index.py --embedder tfidf
 
-# 4. 运行基线评测与单元测试
-python src/eval/eval_benchmark.py --mode baseline --backend mock --embedder tfidf
-python -m pytest tests/test_v01_baseline.py -v
+# 2. 构建中医多跳知识图谱与 TCM-BM25 索引（加 --export-neo4j 可同步导出至 Neo4j）
+python scripts/build_v02_kg.py
+
+# 3. 运行 Hybrid GraphRAG 评测与全套测试
+python src/eval/eval_benchmark.py --mode hybrid_rerank --backend mock --embedder tfidf --reranker embedding
+python -m pytest -v
 ```
