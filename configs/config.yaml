@@ -1,0 +1,44 @@
+project:
+  name: "TCM-GraphRAG"
+  version: "0.1.0"
+  domain: "Traditional Chinese Medicine (中医中药)"
+
+paths:
+  raw_dir: "data/raw"
+  processed_dir: "data/processed"
+  index_dir: "data/index"
+  eval_benchmark: "data/eval/tcm_eval_benchmark.jsonl"
+  results_dir: "results"
+  chunks_file: "data/processed/tcm_chunks.jsonl"
+  vector_index_dir: "data/index/vector_store"
+
+data:
+  max_shennong_samples: 10000
+  chunk_size: 512
+  chunk_overlap: 64
+  min_chunk_length: 20
+
+llm:
+  backend: "local" # local | openai | mock
+  model_name: "Qwen/Qwen3.5-4B"
+  fallback_model_name: "Qwen/Qwen3.5-2B"
+  load_in_4bit: true
+  max_new_tokens: 1024
+  temperature: 0.3
+  top_p: 0.9
+  enable_thinking: false
+  api_base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1"
+  api_model_name: "qwen3.5-plus"
+  timeout_seconds: 120
+
+embedding:
+  backend: "qwen" # qwen | openai | sentence_transformer | tfidf
+  model_name: "Qwen/Qwen3-Embedding-0.6B"
+  device: "auto" # auto | cpu | cuda (auto prefers cpu when local 4-bit LLM shares <=8GB VRAM)
+  batch_size: 16
+  max_length: 512
+  mrl_dim: 512
+  instruction: "Instruct: Given a Traditional Chinese Medicine query, retrieve relevant herbs, formulas, syndromes, and clinical passages.\nQuery:"
+
+retrieval:
+  top_k: 5

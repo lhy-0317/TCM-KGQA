@@ -1,0 +1,53 @@
+# Python & Build
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+/dist/
+/build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual Environments
+.venv/
+venv/
+/env/
+
+# Secrets & Environment
+.env
+.env.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# Large Raw / Processed / Index / Model / Output Artifacts
+/data/raw/*
+!/data/raw/.gitkeep
+/data/processed/*
+!/data/processed/.gitkeep
+/data/index/*
+!/data/index/.gitkeep
+/data/finetune/*
+!/data/finetune/.gitkeep
+/models/
+/outputs/
+/checkpoints/
+/logs/
+*.safetensors
+*.bin
+*.pt
+*.gguf
+*.faiss
+
+# Keep evaluation benchmarks and figure directory placeholder
+!data/eval/
+!data/eval/*.jsonl
+results/*.json
+results/*.jsonl
+results/*.md
+results/figures/*.png
+!results/figures/.gitkeep

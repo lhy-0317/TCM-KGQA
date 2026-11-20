@@ -1,0 +1,38 @@
+# Core Runtime & Config
+pydantic>=2.7.0
+pyyaml>=6.0.1
+python-dotenv>=1.0.0
+httpx>=0.27.0
+numpy>=1.26.0
+scikit-learn>=1.4.0
+tqdm>=4.66.0
+
+# Deep Learning & Qwen3.5 / Qwen3-Embedding / Qwen3-Reranker
+torch>=2.3.0
+transformers>=4.57.0
+accelerate>=0.34.0
+sentencepiece>=0.2.0
+
+# Visualization & Evaluation
+matplotlib>=3.8.0
+seaborn>=0.13.0
+plotly>=5.20.0
+networkx>=3.2.0
+
+# Web Demo
+streamlit>=1.37.0
+# Optional Gradio UI (uncomment or install for primary Gradio app.py)
+# gradio>=5.0.0
+
+# Optional Accelerators, Vector DB, BM25, Fine-tuning & Neo4j
+# faiss-cpu>=1.8.0
+# rank-bm25>=0.2.2
+# jieba>=0.42.1
+# datasets>=2.20.0
+# modelscope>=1.18.0
+# peft>=0.13.0
+# bitsandbytes>=0.44.0
+# neo4j>=5.20.0
+
+# Testing
+pytest>=7.4.0
