@@ -15,7 +15,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 class ProjectConfig(BaseModel):
     name: str = "TCM-GraphRAG"
-    version: str = "0.2.0"
+    version: str = "0.3.0"
     domain: str = "Traditional Chinese Medicine (中医中药)"
 
 
@@ -106,6 +106,21 @@ class RetrievalConfig(BaseModel):
     rrf_k: int = 60
 
 
+class MemoryConfig(BaseModel):
+    max_context_tokens: int = 32768
+    history_window_turns: int = 6
+    history_token_budget: int = 4096
+    long_doc_token_budget: int = 24576
+    use_llm_rewrite: bool = False
+
+
+class GuardConfig(BaseModel):
+    enable_refusal_guard: bool = True
+    refusal_score_threshold: float = 0.18
+    verify_citations: bool = True
+    append_disclaimer: bool = True
+
+
 class Settings(BaseModel):
     project: ProjectConfig = Field(default_factory=ProjectConfig)
     paths: PathsConfig = Field(default_factory=PathsConfig)
@@ -115,6 +130,8 @@ class Settings(BaseModel):
     reranker: RerankerConfig = Field(default_factory=RerankerConfig)
     kg: KGConfig = Field(default_factory=KGConfig)
     retrieval: RetrievalConfig = Field(default_factory=RetrievalConfig)
+    memory: MemoryConfig = Field(default_factory=MemoryConfig)
+    guard: GuardConfig = Field(default_factory=GuardConfig)
 
 
 def _apply_env_overrides(raw: dict[str, Any]) -> dict[str, Any]:

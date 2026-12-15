@@ -1,6 +1,6 @@
 project:
   name: "TCM-GraphRAG"
-  version: "0.2.0"
+  version: "0.3.0"
   domain: "Traditional Chinese Medicine (中医中药)"
 
 paths:
@@ -65,3 +65,16 @@ retrieval:
   bm25_top_k: 12
   rerank_candidates: 15
   rrf_k: 60
+
+memory:
+  max_context_tokens: 32768
+  history_window_turns: 6
+  history_token_budget: 4096
+  long_doc_token_budget: 24576
+  use_llm_rewrite: false
+
+guard:
+  enable_refusal_guard: true
+  refusal_score_threshold: 0.18
+  verify_citations: true
+  append_disclaimer: true

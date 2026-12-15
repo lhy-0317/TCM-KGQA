@@ -137,7 +137,13 @@ def run_evaluation(
             max_hops=settings.kg.max_hops,
             max_kg_triplets=settings.kg.max_triplets,
         )
-        pipeline = HybridGraphRAGPipeline(retriever=retriever, llm=llm, top_k=settings.retrieval.top_k)
+        pipeline = HybridGraphRAGPipeline(
+            retriever=retriever,
+            llm=llm,
+            top_k=settings.retrieval.top_k,
+            memory_config=settings.memory,
+            guard_config=settings.guard,
+        )
 
     benchmark = load_benchmark(settings.paths.eval_benchmark)
     if limit:
@@ -209,8 +215,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Evaluate TCM-GraphRAG across retrieval modes.")
     parser.add_argument(
         "--mode",
-        choices=["no_rag", "baseline", "kg_only", "hybrid", "hybrid_rerank"],
-        default="hybrid_rerank",
+        choices=["no_rag", "baseline", "kg_only", "hybrid", "hybrid_rerank", "hybrid_guarded"],
+        default="hybrid_guarded",
     )
     parser.add_argument("--backend", choices=["mock", "local", "openai"], default=None)
     parser.add_argument("--embedder", choices=["tfidf", "qwen", "openai", "sentence_transformer"], default=None)
