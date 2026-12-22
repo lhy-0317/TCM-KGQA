@@ -15,7 +15,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 class ProjectConfig(BaseModel):
     name: str = "TCM-GraphRAG"
-    version: str = "0.3.0"
+    version: str = "0.4.0"
     domain: str = "Traditional Chinese Medicine (中医中药)"
 
 
@@ -23,6 +23,7 @@ class PathsConfig(BaseModel):
     raw_dir: Path = Path("data/raw")
     processed_dir: Path = Path("data/processed")
     index_dir: Path = Path("data/index")
+    finetune_dir: Path = Path("data/finetune")
     eval_benchmark: Path = Path("data/eval/tcm_eval_benchmark.jsonl")
     results_dir: Path = Path("results")
     chunks_file: Path = Path("data/processed/tcm_chunks.jsonl")
@@ -30,6 +31,7 @@ class PathsConfig(BaseModel):
     kg_file: Path = Path("data/index/tcm_kg.json")
     bm25_file: Path = Path("data/index/bm25_index.json")
     legacy_ner_dir: str = ""
+    lora_path: str = ""
 
     def resolve_all(self, root: Path = PROJECT_ROOT) -> "PathsConfig":
         resolved: dict[str, Any] = {}
@@ -121,6 +123,19 @@ class GuardConfig(BaseModel):
     append_disclaimer: bool = True
 
 
+class FinetuneConfig(BaseModel):
+    output_dir: str = "outputs/qwen35_tcm_lora"
+    max_sft_samples: int = 2000
+    noise_ratio: float = 0.2
+    refusal_ratio: float = 0.1
+    lora_r: int = 8
+    lora_alpha: int = 16
+    lora_dropout: float = 0.05
+    learning_rate: float = 2e-4
+    num_epochs: int = 2
+    max_seq_len: int = 1024
+
+
 class Settings(BaseModel):
     project: ProjectConfig = Field(default_factory=ProjectConfig)
     paths: PathsConfig = Field(default_factory=PathsConfig)
@@ -132,6 +147,7 @@ class Settings(BaseModel):
     retrieval: RetrievalConfig = Field(default_factory=RetrievalConfig)
     memory: MemoryConfig = Field(default_factory=MemoryConfig)
     guard: GuardConfig = Field(default_factory=GuardConfig)
+    finetune: FinetuneConfig = Field(default_factory=FinetuneConfig)
 
 
 def _apply_env_overrides(raw: dict[str, Any]) -> dict[str, Any]:

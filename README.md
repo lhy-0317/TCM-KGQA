@@ -1,22 +1,22 @@
-# TCM-KGQA / TCM-GraphRAG（v0.3.0 Multi-turn & Auto-KG）
+# TCM-KGQA / TCM-GraphRAG（v0.4.0 QLoRA & Ablation）
 
 基于 `Qwen3.5` 与多跳中医知识图谱构建的垂直领域智能问答系统。
 
-## 版本特性（v0.3.0）
-- **多轮对话指代改写**：自动解析追问中的代词与省略，恢复实体并联动多跳检索。
-- **>32K 长上下文处理**：支持滑动历史摘要与外部长篇古籍/医案的分段预算检索融合（`max_context_tokens=32768`）。
-- **引用核验与保守拒识**：实时校验 `[Doc-i]` / `[KG-j]` 行内引用，拦截域外问题及虚构中药名并附安全提示。
-- **自动抽图入库**：支持从非结构化中医古籍/医案文本自动抽取三元组，标准化去重后增量合入知识图谱。
+## 版本特性（v0.4.0）
+- **中医领域 SFT 数据工程**：自动构造包含五段式辨证规范、20% 噪声干扰与 10% 拒识监督的 ChatML 训练语料。
+- **可复现 QLoRA 微调与合并**：内置 `local_6gb`（RTX 3060 6GB）与 `cloud_24gb` 双配置预设，自动记录显存占用与损失曲线。
+- **全量消融评测与科研绘图**：支持对比 6 组消融配置与 Top-K 召回率曲线，并自动生成高分辨率中文评估图表。
 
-## 快速验证
+## 快速运行微调与全量消融
 ```bash
-# 1. 验证 >32K 长上下文处理
-python scripts/test_long_context_32k.py
+# 1. 构建 ChatML SFT 微调数据集
+python -m src.finetune.prepare_sft_data --max-samples 2000
 
-# 2. 验证古籍医案自动抽取三元组入图
-python scripts/run_auto_kg_extraction.py
+# 2. 运行 QLoRA 微调（可选 local_6gb 或 cloud_24gb）
+python -m src.finetune.train_qlora --preset local_6gb
 
-# 3. 运行含引用校验与拒识防护的评测
-python src/eval/eval_benchmark.py --mode hybrid_guarded --backend mock --embedder tfidf --reranker embedding
+# 3. 运行消融实验与图表绘制
+python src/eval/ablation_runner.py --backend mock --embedder tfidf --reranker embedding
+python src/eval/plot_results.py
 python -m pytest -v
 ```

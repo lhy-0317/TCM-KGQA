@@ -1,12 +1,13 @@
 project:
   name: "TCM-GraphRAG"
-  version: "0.3.0"
+  version: "0.4.0"
   domain: "Traditional Chinese Medicine (中医中药)"
 
 paths:
   raw_dir: "data/raw"
   processed_dir: "data/processed"
   index_dir: "data/index"
+  finetune_dir: "data/finetune"
   eval_benchmark: "data/eval/tcm_eval_benchmark.jsonl"
   results_dir: "results"
   chunks_file: "data/processed/tcm_chunks.jsonl"
@@ -14,6 +15,7 @@ paths:
   kg_file: "data/index/tcm_kg.json"
   bm25_file: "data/index/bm25_index.json"
   legacy_ner_dir: ""
+  lora_path: ""
 
 data:
   max_shennong_samples: 10000
@@ -78,3 +80,15 @@ guard:
   refusal_score_threshold: 0.18
   verify_citations: true
   append_disclaimer: true
+
+finetune:
+  output_dir: "outputs/qwen35_tcm_lora"
+  max_sft_samples: 2000
+  noise_ratio: 0.2
+  refusal_ratio: 0.1
+  lora_r: 8
+  lora_alpha: 16
+  lora_dropout: 0.05
+  learning_rate: 0.0002
+  num_epochs: 2
+  max_seq_len: 1024
