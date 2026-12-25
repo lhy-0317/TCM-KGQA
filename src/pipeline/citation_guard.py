@@ -137,23 +137,29 @@ class RefusalGuard:
     ) -> tuple[bool, str]:
         """Return `(should_refuse, reason)` before expensive generation or when ungrounded."""
         q_lower = query.lower()
+        exact_entities = [le for le in linked_entities if le.method != "semantic"]
 
-        # Signal 1: Explicit non-TCM OOD domain and no linked TCM entities
-        if any(m in q_lower for m in OOD_DOMAIN_MARKERS) and not linked_entities:
+        # Signal 1: Explicit non-TCM OOD domain and no exact/alias linked TCM entities
+        if any(m in q_lower for m in OOD_DOMAIN_MARKERS) and not exact_entities:
             return True, "问题属于非中医中药专业领域（域外问题），知识库无法提供可靠支撑。"
 
         if has_extra_long_context:
             return False, ""
 
         # Signal 2: Queries naming an unknown/fabricated herb or formula (e.g. 玄虚草, 九转还魂草)
-        # that does not link to any KG node AND does not appear verbatim in retrieved docs
-        if not linked_entities and kg_triplets_count == 0:
+        # that does not match any exact/alias KG entity AND does not appear verbatim in retrieved docs
+        if not exact_entities:
             candidate_terms = _FAKE_ENTITY_TERM_RE.findall(query)
             doc_blob = "\n".join(f"{d.get('title', '')} {d.get('text', '')}" for d in docs)
+            ignore_prefixes = ("如何", "怎么", "什么", "哪首", "哪种", "用何", "为何", "哪个", "哪些", "有何", "是否")
+            ignore_suffixes = ("中药", "方剂", "草药")
             unrecognized_terms = [
                 t
                 for t in candidate_terms
-                if len(t) >= 3 and t not in doc_blob and not any(t.endswith(s) for s in ("中药", "方剂", "草药"))
+                if len(t) >= 3
+                and t not in doc_blob
+                and not any(t.endswith(s) for s in ignore_suffixes)
+                and not any(t.startswith(p) for p in ignore_prefixes)
             ]
             if unrecognized_terms:
                 return (
@@ -161,6 +167,7 @@ class RefusalGuard:
                     f"未在权威中药/方剂知识图谱或文献库中查到“{'、'.join(unrecognized_terms)}”，为防止模型幻觉已拒绝编造。",
                 )
 
+        if not linked_entities and kg_triplets_count == 0:
             # Signal 3: Zero entity hit AND weak retrieval score AND lacking TCM domain intent
             has_tcm_intent = any(m in query for m in TCM_INTENT_MARKERS)
             if not has_tcm_intent or max_relevance_score < self.score_threshold:

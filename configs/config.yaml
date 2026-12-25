@@ -1,6 +1,6 @@
 project:
   name: "TCM-GraphRAG"
-  version: "0.4.0"
+  version: "1.0.0"
   domain: "Traditional Chinese Medicine (中医中药)"
 
 paths:
@@ -39,7 +39,7 @@ llm:
 embedding:
   backend: "qwen" # qwen | openai | sentence_transformer | tfidf
   model_name: "Qwen/Qwen3-Embedding-0.6B"
-  device: "auto"
+  device: "cpu"
   batch_size: 16
   max_length: 512
   mrl_dim: 512

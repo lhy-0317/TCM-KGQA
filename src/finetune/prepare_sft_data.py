@@ -45,8 +45,11 @@ def _format_five_section_answer(
     analysis: str,
     contraindication: str,
     refs: str,
+    conclusion: str = "",
 ) -> str:
+    prefix = f"{conclusion.strip()}\n\n" if conclusion.strip() else ""
     return (
+        f"{prefix}"
         f"【辨证分析】\n{syndrome}\n\n"
         f"【方药解析】\n{analysis}\n\n"
         f"【配伍与禁忌校验】\n{contraindication}\n\n"
@@ -81,6 +84,7 @@ def build_sft_dataset(
         # Sample variant A: symptom differentiation -> formula
         q1 = f"患者出现{symp_str}等表现，应辨证为何证？推荐什么经典方剂及组成？"
         a1 = _format_five_section_answer(
+            conclusion=f"结论：辨证属**{formula['syndrome']}**，推荐方剂为**{formula['name']}** [KG-1][Doc-1]。",
             syndrome=f"依据症状组合“{symp_str}”，辨证属于**{formula['syndrome']}** [KG-1]。",
             analysis=f"治宜{formula['treatment']}，代表方剂为出自{formula['source']}的**{formula['name']}**，组成包括：{comp_str} [Doc-1]。",
             contraindication=f"{formula['contraindication_notes']} [Doc-1]。",
@@ -91,6 +95,7 @@ def build_sft_dataset(
         # Sample variant B: direct formula inquiry
         q2 = f"请详细解析{formula['name']}的出处、君臣佐使配伍与用药禁忌。"
         a2 = _format_five_section_answer(
+            conclusion=f"结论：**{formula['name']}**出自{formula['source']}，主治{formula['syndrome']} [KG-1][Doc-1]。",
             syndrome=f"{formula['name']}主治{formula['syndrome']}，治法为{formula['treatment']} [KG-1]。",
             analysis=f"本方出自{formula['source']}，组成及君臣佐使配伍为：{comp_str} [Doc-1]。",
             contraindication=f"{formula['contraindication_notes']} [Doc-1]。",
@@ -110,6 +115,7 @@ def build_sft_dataset(
         surface = herb["aliases"][0] if herb["aliases"] else herb["name"]
         q = f"中药“{surface}”的标准药名、性味归经与核心功效是什么？"
         a = _format_five_section_answer(
+            conclusion=f"结论：“{surface}”标准药名为**{herb['name']}**（{herb['nature_flavor']}，归{meridians_str}经）[KG-1][Doc-1]。",
             syndrome=f"“{surface}”对应的标准中药名为**{herb['name']}** [Doc-1]。",
             analysis=f"{herb['name']}性味{herb['nature_flavor']}，归{meridians_str}经 [KG-1]；功效为{herb['efficacy']}，临床常用于{herb['indications']} [Doc-1]。",
             contraindication=f"妊娠禁忌等级：{herb['pregnancy_taboo']} [Doc-1]。",
@@ -138,6 +144,7 @@ def build_sft_dataset(
                     doc_line = f"[Doc-1] {rule['rule_text']}"
                     q = f"{fa}和{fb}能否同时服用？请从药味配伍分析。"
                     a = _format_five_section_answer(
+                        conclusion=f"结论：**严禁常规同服**，{fa}（含{ha}）与{fb}（含{hb}）存在十八反禁忌 [KG-1][Doc-1]。",
                         syndrome="涉及跨方剂联合用药安全性校验，需重点核查组成中药配伍禁忌 [KG-1]。",
                         analysis=f"{fa}组成含**{ha}**，{fb}组成含**{hb}** [KG-1]。",
                         contraindication=f"**严禁常规同服**：{ha}与{hb}触发“十八反”禁用配伍禁忌（{rule['rule_text']}）[KG-1] [Doc-1]。",
@@ -155,12 +162,76 @@ def build_sft_dataset(
                 doc_line = f"[Doc-1] {desc}，临床联合用药应规避或严格炮制减毒。"
                 q = f"{fa}与{fb}联合使用存在十九畏禁忌吗？"
                 a = _format_five_section_answer(
+                    conclusion=f"结论：**存在十九畏禁忌**，{fa}（含{ha}）与{fb}（含{hb}）不宜常规同服 [KG-1][Doc-1]。",
                     syndrome="涉及十九畏配伍禁忌核查 [KG-1]。",
                     analysis=f"{fa}含**{ha}**，{fb}含**{hb}** [KG-1]。",
                     contraindication=f"**存在十九畏配伍禁忌**：{desc}，常规不宜同服 [KG-1] [Doc-1]。",
                     refs="主要依据：[KG-1] 十九畏多跳推理路径；[Doc-1] 十九畏条文。",
                 )
                 samples.append({"category": "multihop_contra", "query": q, "kg": [kg_line], "docs": [doc_line], "answer": a})
+
+    # 3b. Deterministic domain MCQ samples (~24) teaching conclusion-first option format
+    letters = ("A", "B", "C", "D")
+    all_formula_names = [f["name"] for f in TCM_FORMULAS]
+    for formula in rng.sample(TCM_FORMULAS, min(16, len(TCM_FORMULAS))):
+        distractors = rng.sample([n for n in all_formula_names if n != formula["name"]], 3)
+        options = [formula["name"], *distractors]
+        rng.shuffle(options)
+        ans_letter = letters[options.index(formula["name"])]
+        options_block = "\n".join(f"{let}. {opt}" for let, opt in zip(letters, options))
+        comp_str = "、".join(f"{c['herb']}（{c['role']}）" for c in formula["composition"])
+        symp_str = "、".join(formula["symptoms"])
+        kg_line = f"[KG-1] {formula['name']} --[主治证候]--> {formula['syndrome']}；治法：{formula['treatment']}"
+        doc_line = (
+            f"[Doc-1] 【方剂名】{formula['name']}（出自{formula['source']}）：主治{formula['syndrome']}，"
+            f"症见{symp_str}。药物组成：{comp_str}。"
+        )
+        q_mcq = f"治疗“{formula['syndrome']}”，症见{symp_str}的代表经典方剂是？\n{options_block}"
+        a_mcq = _format_five_section_answer(
+            conclusion=f"答案：{ans_letter}。",
+            syndrome=f"依据“{symp_str}”，辨证属于**{formula['syndrome']}** [KG-1]。",
+            analysis=f"治宜{formula['treatment']}，代表经典方剂为**{formula['name']}**，组成包括：{comp_str} [Doc-1]。",
+            contraindication=f"{formula['contraindication_notes']} [Doc-1]。",
+            refs="主要依据：[KG-1] 方剂证候关系；[Doc-1] 方剂学词条。",
+        )
+        samples.append({"category": "mcq_qa", "query": q_mcq, "kg": [kg_line], "docs": [doc_line], "answer": a_mcq})
+
+    incompatible_map: dict[str, set[str]] = {}
+    contra_pairs: list[tuple[str, str, str, str]] = []
+    for rule in EIGHTEEN_INCOMPATIBILITIES:
+        ha = rule["herb_a"]
+        for hb in rule["incompatible_with"]:
+            incompatible_map.setdefault(ha, set()).add(hb)
+            incompatible_map.setdefault(hb, set()).add(ha)
+            contra_pairs.append((ha, hb, "十八反", rule["rule_text"]))
+    for ha, hb, desc in NINETEEN_ANTAGONISMS:
+        incompatible_map.setdefault(ha, set()).add(hb)
+        incompatible_map.setdefault(hb, set()).add(ha)
+        contra_pairs.append((ha, hb, "十九畏", desc))
+
+    all_herb_names = [h["name"] for h in TCM_HERBS]
+    for ha, hb, rule_type, desc in rng.sample(contra_pairs, min(8, len(contra_pairs))):
+        safe_pool = [
+            h for h in all_herb_names if h != ha and h != hb and h not in incompatible_map.get(ha, set())
+        ]
+        if len(safe_pool) < 3:
+            continue
+        distractors = rng.sample(safe_pool, 3)
+        options = [hb, *distractors]
+        rng.shuffle(options)
+        ans_letter = letters[options.index(hb)]
+        options_block = "\n".join(f"{let}. {opt}" for let, opt in zip(letters, options))
+        kg_line = f"[KG-1] 【{rule_type}】{ha} --[{rule_type}]--> {hb}"
+        doc_line = f"[Doc-1] {desc}"
+        q_mcq = f"依据中药“{rule_type}”配伍禁忌，下列哪味药物不宜与“{ha}”同用？\n{options_block}"
+        a_mcq = _format_five_section_answer(
+            conclusion=f"答案：{ans_letter}。",
+            syndrome=f"涉及中药{rule_type}配伍禁忌识别 [KG-1]。",
+            analysis=f"**{ha}**与**{hb}**在配伍关系中属于{rule_type} [KG-1][Doc-1]。",
+            contraindication=f"{desc} [Doc-1]。",
+            refs="主要依据：[KG-1] 中药禁忌关系；[Doc-1] 配伍禁忌条文。",
+        )
+        samples.append({"category": "mcq_qa", "query": q_mcq, "kg": [kg_line], "docs": [doc_line], "answer": a_mcq})
 
     # 4. External ShenNong clinical QA records (if available)
     sn_docs = load_shennong_records(raw_dir / "shennong_tcm.jsonl")

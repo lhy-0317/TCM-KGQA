@@ -15,7 +15,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 class ProjectConfig(BaseModel):
     name: str = "TCM-GraphRAG"
-    version: str = "0.4.0"
+    version: str = "1.0.0"
     domain: str = "Traditional Chinese Medicine (中医中药)"
 
 

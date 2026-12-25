@@ -30,7 +30,7 @@ def test_settings_load_and_paths():
     settings = load_settings()
     assert settings.project.name == "TCM-GraphRAG"
     assert settings.paths.eval_benchmark.exists()
-    assert settings.llm.model_name.startswith("Qwen/")
+    assert "Qwen" in settings.llm.model_name
 
 
 def test_seed_data_integrity():

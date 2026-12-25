@@ -155,9 +155,15 @@ def plot_training_loss(train_log: dict[str, Any], out_path: Path) -> Path:
         ey = [e["val_loss"] for e in epochs]
         ax.plot(ex, ey, "o-", color="#e53e3e", linewidth=2, markersize=7, label="Validation Loss (Epoch)")
 
+    raw_model = str(train_log.get("model_name", "Qwen3.5"))
+    display_model = (
+        Path(raw_model).name
+        if ("/" in raw_model or "\\" in raw_model) and not raw_model.startswith("Qwen/")
+        else raw_model
+    )
     ax.set_xlabel("训练步数 / 轮次", fontsize=11)
     ax.set_ylabel("Cross-Entropy Loss", fontsize=11)
-    ax.set_title(f"QLoRA 微调损失曲线 ({train_log.get('model_name', 'Qwen3.5')})", fontsize=13, fontweight="bold")
+    ax.set_title(f"QLoRA 微调损失曲线 ({display_model})", fontsize=13, fontweight="bold")
     ax.grid(True, linestyle="--", alpha=0.35)
     ax.legend(frameon=True)
 

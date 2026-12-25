@@ -102,10 +102,11 @@ class QwenLocalLLM(BaseLLM):
             try:
                 from transformers import BitsAndBytesConfig
 
+                compute_dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
                 quant_config = BitsAndBytesConfig(
                     load_in_4bit=True,
                     bnb_4bit_quant_type="nf4",
-                    bnb_4bit_compute_dtype=torch.float16,
+                    bnb_4bit_compute_dtype=compute_dtype,
                     bnb_4bit_use_double_quant=True,
                 )
             except Exception:
@@ -114,13 +115,18 @@ class QwenLocalLLM(BaseLLM):
         candidates = [model_name] + ([fallback_model_name] if fallback_model_name else [])
         last_error: Exception | None = None
 
+        if torch.cuda.is_available():
+            device_map: Any = {"": 0} if torch.cuda.device_count() == 1 else "auto"
+        else:
+            device_map = "cpu"
+
         self.tokenizer = None
         self.model = None
         for candidate in candidates:
             try:
                 self.tokenizer = AutoTokenizer.from_pretrained(candidate, trust_remote_code=True)
                 load_kwargs: dict[str, Any] = {
-                    "device_map": "auto" if torch.cuda.is_available() else "cpu",
+                    "device_map": device_map,
                     "trust_remote_code": True,
                 }
                 if quant_config is not None:
